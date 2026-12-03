@@ -1,0 +1,16 @@
+[Unit]
+Description=ComfyUI safe (CPU) mode on the Tailscale IP :8188. GPU mode stays locked until ~/.config/ndn/gpu_ok exists.
+After=network-online.target
+
+[Service]
+Type=forking
+PIDFile=%h/ComfyUI/.pid
+ExecStartPre=/bin/sh -c 'for i in $(seq 60); do tailscale ip -4 >/dev/null 2>&1 && exit 0; sleep 5; done; exit 1'
+ExecStart=%h/ComfyUI/start.sh safe
+ExecStop=%h/ComfyUI/start.sh stop
+Restart=on-failure
+RestartSec=20
+TimeoutStartSec=360
+
+[Install]
+WantedBy=default.target

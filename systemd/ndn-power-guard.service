@@ -1,0 +1,10 @@
+[Unit]
+Description=NDN power guard: keep the Orin under its watt limit (default 60 W) by steering the GPU clock
+
+[Service]
+ExecStart=/usr/bin/python3 -u %h/jetson-orin-ops/power/ndn_power_guard.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target
