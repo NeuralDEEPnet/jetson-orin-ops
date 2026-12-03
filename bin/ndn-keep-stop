@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# ndn-keep-stop NAME: stop a service started with ndn-keep (the keeper and its child).
+P=$HOME/.local/state/ndn-keep/$1.pid
+[ -f "$P" ] || { echo "$1 not kept"; exit 0; }
+kill "$(cat "$P")" && echo "stopped $1"

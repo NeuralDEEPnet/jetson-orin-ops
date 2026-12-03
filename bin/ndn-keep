@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# ndn-keep NAME CMD...: keep a service running without root (restart on exit, back-off, 5 MB log rotation).
+# Use it from cron @reboot when you cannot enable systemd user services (they need: sudo loginctl enable-linger $USER).
+# Stop a kept service: ndn-keep-stop NAME.  Designed by Neural Deep Net.
+set -u
+NAME=$1; shift
+RUN=$HOME/.local/state/ndn-keep; mkdir -p "$RUN"
+LOG=$RUN/$NAME.log; PIDF=$RUN/$NAME.pid
+if [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF")" 2>/dev/null; then echo "$NAME already kept (pid $(cat "$PIDF"))"; exit 0; fi
+echo $$ > "$PIDF"
+trap 'kill "$CHILD" 2>/dev/null; rm -f "$PIDF"; exit 0' TERM INT
+DELAY=3
+while true; do
+  [ -f "$LOG" ] && [ "$(stat -c %s "$LOG")" -gt 5242880 ] && mv -f "$LOG" "$LOG.1"
+  START=$(date +%s)
+  echo "$(date -Is) start: $*" >> "$LOG"
+  "$@" >> "$LOG" 2>&1 & CHILD=$!
+  wait "$CHILD"; RC=$?
+  echo "$(date -Is) exited rc=$RC" >> "$LOG"
+  # ran over a minute: it was healthy, restart fast; crashing at once: back off up to 5 min
+  if [ $(( $(date +%s) - START )) -gt 60 ]; then DELAY=3; else DELAY=$(( DELAY * 2 > 300 ? 300 : DELAY * 2 )); fi
+  sleep "$DELAY"
+done
