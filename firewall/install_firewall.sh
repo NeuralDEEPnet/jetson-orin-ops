@@ -12,9 +12,9 @@
 #   sudo bash install_firewall.sh --undo          remove it completely
 #   sudo ndn-firewall status                      show the active rules and drop counters
 #
-# Settings (optional): /etc/ndn/firewall.conf, e.g.
+# Settings (optional): /etc/ndn/firewall.conf (a firewall.conf next to this script is copied there on install), e.g.
 #   TRUSTED_IFACES="tailscale0 l4tbr0 usb0 usb1"  # all traffic accepted on these
-#   LAN_TCP_PORTS="11434"                         # extra TCP ports open to the LAN (default: none)
+#   LAN_TCP_PORTS="8080 11434@192.168.8.18"       # extra TCP ports open to the LAN; port@IPv4 = only from that address
 #   LAN_UDP_PORTS=""
 # Gallery :8090, ComfyUI :8188, Funnel and Orin Control keep working: they are reached over Tailscale.
 set -euo pipefail
@@ -52,8 +52,15 @@ fw_apply() {
   both -A $CHAIN -p udp --dport 41641 -j ACCEPT                        # Tailscale direct connections
   both -A $CHAIN -p udp --dport 5353 -j ACCEPT                         # mDNS (blink.local, orin.local)
   ip6tables-nft -w -A $CHAIN -p udp --dport 546 -j ACCEPT              # DHCPv6 client
-  for p in $LAN_TCP_PORTS; do both -A $CHAIN -p tcp --dport "$p" -j ACCEPT; done
-  for p in $LAN_UDP_PORTS; do both -A $CHAIN -p udp --dport "$p" -j ACCEPT; done
+  for proto in tcp udp; do
+    if [ $proto = tcp ]; then list=$LAN_TCP_PORTS; else list=$LAN_UDP_PORTS; fi
+    for p in $list; do
+      case "$p" in
+        *@*) iptables-nft -w -A $CHAIN -p $proto -s "${p#*@}" --dport "${p%@*}" -j ACCEPT ;;   # one IPv4 source only
+        *)   both -A $CHAIN -p $proto --dport "$p" -j ACCEPT ;;
+      esac
+    done
+  done
   both -A $CHAIN -m comment --comment "ndn dropped" -j DROP
   for ipt in iptables-nft ip6tables-nft; do
     $ipt -w -C INPUT -j $CHAIN 2>/dev/null || $ipt -w -I INPUT 1 -j $CHAIN
@@ -86,6 +93,8 @@ nft delete table inet ndn_fw 2>/dev/null || true
 rm -f /etc/ndn/firewall.nft
 
 install -d -m 755 /etc/ndn
+HERE=$(dirname "$(readlink -f "$0")")
+if [ -f "$HERE/firewall.conf" ] && [ ! -f "$CONF" ]; then install -m 644 "$HERE/firewall.conf" "$CONF"; . "$CONF"; fi
 install -m 755 "$(readlink -f "$0")" "$SELF"
 cat > "$UNIT" <<EOF
 [Unit]
