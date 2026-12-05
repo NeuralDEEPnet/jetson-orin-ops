@@ -7,7 +7,7 @@ built for a 64 GB AGX Orin running local LLMs, ComfyUI and 3D/design jobs on a 6
 |---|---|
 | `power/ndn_power_guard.py` | **Watt limit** (default 60 W). Reads the INA3221 rail sensors 4×/s; over the limit it steps the GPU clock down, and at the lowest clock moves ComfyUI back to CPU mode. Steps back up when calm. |
 | `power/install_gpu_cap.sh` | Root helper `ndn-gpu-cap <MHz>` with a hard ceiling, re-applied at boot, sudo-allowed for one user (only that helper). The guard steers it. |
-| `firewall/install_firewall.sh` | nftables table of its own (Docker/Tailscale rules untouched): only SSH (rate-limited), Tailscale, mDNS, ping and the USB link come in. **Confirm within 60 s or it reverts**, so you can't lock yourself out. `--no-passwords` makes SSH key-only. |
+| `firewall/install_firewall.sh` | iptables-nft chain of its own (`NDN-IN`, IPv4 + IPv6; Docker/Tailscale rules untouched), using `-m conntrack`, so it works on Jetson kernels without nftables `ct` support. Only SSH (rate-limited per source), Tailscale, mDNS, ping and the USB link come in; extra LAN ports via `/etc/ndn/firewall.conf`. **A systemd timer reverts it after 90 s unless you confirm**, even if your SSH session drops, so you can't lock yourself out. `--no-passwords` makes SSH key-only; `sudo ndn-firewall status` shows counters. |
 | `bin/ndn-keep` | Keep a service alive **without root**: restart on exit with back-off, 5 MB log rotation. For cron `@reboot` when systemd user services aren't available. |
 | `systemd/` | Example user units (power guard, ComfyUI safe mode). Needs `sudo loginctl enable-linger $USER` once. |
 | `backup/jetson-backup.sh` | Fast backup to your PC: zstd tarball streamed over SSH, verified end to end, pip/crontab/Ollama snapshots, keeps the newest 14. |
@@ -24,7 +24,7 @@ systemctl --user daemon-reload && systemctl --user enable --now ndn-power-guard
 cat ~/.local/state/ndn-power-guard.json         # live watts, peak, current GPU cap
 ```
 
-Firewall: `sudo bash firewall/install_firewall.sh` (then open a new SSH session and type `yes`).
+Firewall: `sudo bash firewall/install_firewall.sh` (then open a new SSH session, check it works, and type `yes` in the first one).
 Backup from Git Bash / Linux: `JETSON_HOST=user@jetson.local bash backup/jetson-backup.sh`.
 
 ## Why
