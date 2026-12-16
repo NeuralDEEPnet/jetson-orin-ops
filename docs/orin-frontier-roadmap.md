@@ -1,0 +1,57 @@
+# Orin frontier roadmap (16 Dec 2026)
+
+Goal: get the most out of the AGX Orin 64 GB as the local AI node behind 3dj.app, SketchMonkey, AiBeing and the NDN cloud.
+Source: read-only audit of the device on 16 Dec 2026 (`bin/orin-audit.sh` reproduces it). Nothing on the device was changed.
+Items marked **[Tom]** need an owner decision first (persistent change, root, reboot, service, or large download).
+
+## What the audit found
+
+| Area | State today | Verdict |
+|---|---|---|
+| Power | MAXN, 100 W USB-C PD supply, GPU 306-1300 MHz dynamic, guard steps down above 84 W (limit 88 W). 10 min soak with 11 CPU cores peaked at 77 W rails, Tj 75 C. Idle 11 W, Tj 43 C. | Healthy. This repo's README still describes the old 65 W / 60 W / 1122 MHz setup and needs updating. |
+| Thermals | `nvfancontrol` running, 40-44 C idle. | No issue seen. Re-check under a long LLM soak. |
+| Memory | 61 GB unified, **no swap, no zram**. 10.9 GB available with Qwen4 35B loaded (llama-server RSS 39 GB, `ollama ps` says 22 GB on GPU) plus ComfyUI in GPU mode (14.7 GB). | **Top risk.** One more model or a bigger context OOM-kills something. This already happened on 14 Dec (llama-bench killed, Orin Control restarted). |
+| Inference | Ollama (llama.cpp) Qwen4 35B-A3B Q4_K_M: tg ~29-30 tok/s, pp 430-505 tok/s. Context pinned at 32k, keep-alive 24 h. | Decode is about a third of the bandwidth ceiling (see below). |
+| Alternative engine | `ninfer-jetson-orin` with MTP on Qwen3.6 35B-A3B: tg 45.6 tok/s, pp 839 tok/s, 88% draft acceptance, 4k context only. | Best measured speedup so far (+56% decode, +66% prefill), but a different model and a short context, so not yet like for like. |
+| Serving | Ollama on 127.0.0.1:11434, MedGemma gateway (auth, OpenAI-compatible), Orin Control MCP on 127.0.0.1:8787 via Funnel, ComfyUI :8188, gallery :8090, print agent :8765. | Works, but each product has its own front door and nothing queues or routes. |
+| Reliability | Power guard and user services restart on exit. No swap, no memory guard, no health endpoint, no alerting. | Gaps listed below. |
+| Security | `ndn` is no longer in the docker group (docker socket refused). `ndn` is in the sudo group but sudo needs a password. Funnel publishes Orin Control behind a secret link. | Good. Keep Funnel on the smallest surface. |
+| SoloSpec | Assessed in PR #1: Blackwell-first, SGLang/vLLM only, no NVFP4 on sm_87. | Not a quick win. See "Speculation" below. |
+
+Bandwidth ceiling: the Orin has about 205 GB/s. A 3B-active MoE at Q4 reads roughly 1.7 GB per token, so the theoretical decode is
+well above 100 tok/s. At 30 tok/s llama.cpp reaches roughly a quarter of that, which is why a better engine or speculation is worth the effort.
+This is an estimate from model size, not a measurement.
+
+## Roadmap
+
+### P0, this week (low risk, high value)
+1. **Memory safety net** **[Tom]** (needs root): add 16-24 GB zram swap with `vm.swappiness` around 10, and install `earlyoom` configured to prefer ComfyUI and bench jobs over Ollama and Orin Control. Without root the equivalent is `systemd-run --user -p MemoryMax=` caps on ComfyUI and bench jobs (already used for llama-bench).
+2. **One resident LLM policy**: keep Qwen4 resident, load ComfyUI in GPU mode only while a design job runs (the heavy lock already exists), and unload it afterwards. This frees about 14 GB with no new software.
+3. **Ollama settings** **[Tom]** (service drop-in, restart): `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`, and a measured choice of `OLLAMA_CONTEXT_LENGTH`. KV quantisation roughly halves KV memory. Benchmark quality on one AiBeing and one SketchMonkey prompt set before keeping it.
+4. **Docs**: update README for the 100 W supply, 88 W limit and 1300 MHz ceiling, and add `orin-audit.sh` (this PR).
+
+### P1, next two weeks
+5. **Engine bake-off, like for like**: same model, same prompts, same 8k and 32k contexts, on llama.cpp, Ollama, ninfer (MTP) and the ISTA IQ3_XXS build. Report tok/s, tok/s per watt (rails) and quality on a small eval. Run it as one heavy job at a time, after the SoloSpec thread's runs finish. The existing `bench/llm_decode_bench.py` from PR #1 is the harness.
+6. **Model lineup by role** (all already on disk): Qwen4 35B-A3B for general and agentic work, gemma4 12b or gemma3 4b for low-latency short replies, MedGemma for AiBeing health content, with a router choosing by request size and latency target. Add one small fast model for routing and drafts.
+7. **Health endpoint**: a tiny local service exposing power, thermals, memory headroom, loaded models and queue depth as JSON and Prometheus text, written by a systemd user timer from the same sensors as the audit script. Feed it into the NDN cloud monitoring.
+8. **Alerting**: notify on Tj above 85 C, available memory under 4 GB, power guard at its floor, or a service restart loop.
+
+### P2, this month
+9. **One front door**: extend the MedGemma gateway pattern into a single authenticated OpenAI-compatible gateway with per-product API keys, per-key rate limits, a queue that respects the heavy-job lock, and model routing. Expose the same capabilities as MCP tools (chat, vision, transcribe, image, CAD render) so 3dj.app, SketchMonkey and AiBeing call one stable interface.
+10. **Cloud handoff policy** (in the gateway): local first for private data and for requests under a latency budget. Spill to the NDN cloud when the queue is deeper than N, the heavy lock is held longer than M minutes, the requested model is not local, or the local node is unhealthy. Mark private-flagged requests as never leaving the device. Enforce a daily spend cap and log every handoff with its reason and cost.
+11. **Model update channel**: pull new GGUF and ninfer artifacts from the cloud on a schedule into a staging directory, verify checksums, benchmark, then promote. No auto-promote.
+12. **Backup and rebuild**: the repo already has `backup/jetson-backup.sh`. Add a one-command rebuild of the user services from `systemd/` so the node can be reproduced.
+
+### P3, frontier bets
+13. **Speculation on this hardware**: ninfer MTP already shows it works on Orin. Treat SoloSpec as a later spike, only if an sm_87 path (FP4 Marlin fallback or requantised weights) appears. See `docs/solospec-orin-assessment.md` in PR #1.
+14. **TensorRT-Edge-LLM or TensorRT 11.4** for the small always-on models (voice, vision, embeddings), where fixed engines pay off most.
+15. **Robotics on the shared budget**: GR00T N1.7 and ROS 2 compete with the LLM for the same unified memory. Reserve a fixed slice (for example 12 GB) and a priority class so a robot control loop never waits behind a design job.
+16. **Power per token as a first-class metric**: log rail watts with every request, and let the router prefer the cheapest model that meets the quality target.
+
+## Open questions for Tom
+- OK to apply P0 items 1 and 3 (root and a service restart)? Each is reversible.
+- Which product has the strictest latency target? It decides the router thresholds.
+- What monthly cloud spend cap should the handoff enforce?
+
+---
+Designed and built by Neural Deep Net, [neuraldeep.net](https://neuraldeep.net)
