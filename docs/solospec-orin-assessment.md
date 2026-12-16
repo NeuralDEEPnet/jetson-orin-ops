@@ -28,6 +28,12 @@
 4. **Decision gate:** adopt only if the same-model speedup is at least 1.8x at batch 1 and the power guard (88 W limit) stays happy. Otherwise keep llama.cpp and watch for a llama.cpp or TensorRT-LLM port.
 5. Also on the watch list: INT4 requant plus adapter finetune (needs a GPU box, not the Orin).
 
+## Spike result (16 Dec 2026): blocked, not feasible on the Orin today
+- **Baseline measured** with `bench/llm_decode_bench.py` on Ollama, Qwen4 35B-A3B Q4_K_M: 34.8 tok/s geomean at about 34 W rail power (about 1.0 tok/s per W).
+- **Nemotron SoloSpec on vLLM needs** a pinned `vllm/vllm-openai` image plus three unmerged upstream vLLM PRs (#71391 LiteTree, #71888 shared-expert routing, #71887 Nemotron worker), NVFP4 weights, fp8 KV cache and the flashinfer Mamba backend. It is documented only for a GB200 (arm64, Blackwell) with Docker, at batch 1 and 4096 context.
+- **On our Orin** that means building a patched vLLM from source for sm_87 and CUDA 13 with no Blackwell kernels, and Docker is off limits for `ndn`. The PyTorch reference needs a BF16 target (54 GB for Qwen3.8-27B, about 60 GB for Nemotron), which does not fit in 64 GB shared memory next to the OS.
+- **Decision:** wait for upstream vLLM merge of the SoloSpec PRs and a Hopper/Ampere-capable path, or for an INT4 community port. Re-check in a few weeks. Meanwhile the existing ninfer MTP engine already gives about 45 tok/s on a 35B-A3B model on this box.
+
 ## Benchmark script
 `bench/llm_decode_bench.py` (stdlib only). Example:
 ```
