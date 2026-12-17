@@ -28,11 +28,30 @@
 4. **Decision gate:** adopt only if the same-model speedup is at least 1.8x at batch 1 and the power guard (88 W limit) stays happy. Otherwise keep llama.cpp and watch for a llama.cpp or TensorRT-LLM port.
 5. Also on the watch list: INT4 requant plus adapter finetune (needs a GPU box, not the Orin).
 
-## Spike result (16 Dec 2026): blocked, not feasible on the Orin today
-- **Baseline measured** with `bench/llm_decode_bench.py` on Ollama, Qwen4 35B-A3B Q4_K_M: 34.8 tok/s geomean at about 34 W rail power (about 1.0 tok/s per W).
-- **Nemotron SoloSpec on vLLM needs** a pinned `vllm/vllm-openai` image plus three unmerged upstream vLLM PRs (#71391 LiteTree, #71888 shared-expert routing, #71887 Nemotron worker), NVFP4 weights, fp8 KV cache and the flashinfer Mamba backend. It is documented only for a GB200 (arm64, Blackwell) with Docker, at batch 1 and 4096 context.
-- **On our Orin** that means building a patched vLLM from source for sm_87 and CUDA 13 with no Blackwell kernels, and Docker is off limits for `ndn`. The PyTorch reference needs a BF16 target (54 GB for Qwen3.8-27B, about 60 GB for Nemotron), which does not fit in 64 GB shared memory next to the OS.
-- **Decision:** wait for upstream vLLM merge of the SoloSpec PRs and a Hopper/Ampere-capable path, or for an INT4 community port. Re-check in a few weeks. Meanwhile the existing ninfer MTP engine already gives about 45 tok/s on a 35B-A3B model on this box.
+## Spike result (17 Dec 2026): it runs on the Orin, 1.8x measured, but not a win over what we run today
+**Measured on the Orin** (Nemotron-3.5-Lightning-30B-A3B NVFP4 via vLLM, batch 1, 192 tokens, temperature 0, `bench/llm_decode_bench.py`):
+
+| Setup | tok/s (geomean) | avg rail W | note |
+|---|---|---|---|
+| Same engine, no speculation (eager, FP4 Marlin) | 10.1 | 16.7 | control |
+| SoloSpec chain (linear) mode, 7 draft tokens | 18.4 (15.0 to 26.1 by prompt) | 23.9 | 1.8x vs control; about 2.5 of 7 draft tokens accepted per round |
+| Ollama Qwen4 35B-A3B Q4_K_M (different model) | 34.8 | 34.1 | what we run today |
+
+So SoloSpec works here and gives about 1.8x on its own model, far from the claimed 3.65x. In absolute terms it is still about half the speed of our current Qwen4 setup, because this run is slowed by items below.
+
+**What it took (no Docker, no root)**
+1. Pull the pinned `vllm/vllm-openai` image layers from the registry with curl and unpack them into a folder (11.5 GB compressed, 26 GB unpacked). The image's Python 3.14 runs on the host with `LD_LIBRARY_PATH` pointing at its CUDA libs. Its vLLM and PyTorch kernels include sm_87 (checked with `cuobjdump`) and PyTorch sees the Orin as (8, 7).
+2. Run SoloSpec's `runtime.py compose` and `install`, then `prepare.py --adapter ...` (add `--chain` for linear mode). Adapter and runtime hashes verified.
+3. Set `TORCH_CUDA_ARCH_LIST=8.7 FLASHINFER_CUDA_ARCH_LIST=8.7`, put the image's `ninja` on PATH (FlashInfer JIT-builds kernels for sm_87), and give Triton a `pyconfig.h` shim through `C_INCLUDE_PATH`. First start JIT-compiles for several minutes.
+4. Serve with `--enforce-eager --gpu-memory-utilization 0.6` and the chain adapter. Needs Ollama and ComfyUI stopped (about 52 GB otherwise in use).
+
+**Limits found**
+- **Tree mode (the 3x headline) is Blackwell only.** SoloSpec raises "tree verification requires a GPU with compute capability 10.x or 12.x". Only linear chain drafting runs on Ampere.
+- **No CUDA graphs:** the draft block needs full CUDA graphs, which the FlashInfer attention backend does not provide here, so everything runs eager (slow kernel launches).
+- **No fused SoloSpec kernels** (fused Mamba and MoE kernels need SM100/SM120), and NVFP4 runs through the Marlin weight-only fallback.
+- Models and image files stay in `~/ndn-solospec` on the Orin (about 47 GB, safe to delete). Ollama and ComfyUI were paused for the runs and restored afterwards.
+
+**Decision:** not worth adopting now. Revisit if upstream adds CUDA-graph support for the FlashInfer backend on Ampere or a non-Blackwell tree path. The cheaper lever today is the existing ninfer MTP engine (about 45 tok/s on a 35B-A3B model).
 
 ## Benchmark script
 `bench/llm_decode_bench.py` (stdlib only). Example:
