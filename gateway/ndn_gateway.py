@@ -57,13 +57,18 @@ def rate_ok(name, rpm):
 
 def health():
     h = {"ts": int(time.time()), "queue": dict(waiting), "heavy_job": os.path.exists(HEAVY_FILE)}
+    temps = {}
+    for z in glob.glob("/sys/class/thermal/thermal_zone*"):
+        try:
+            temps[open(z + "/type").read().strip()] = int(open(z + "/temp").read()) / 1000
+        except (OSError, ValueError):
+            pass
+    h["temps_c"] = temps
     try:
-        h["temps_c"] = {open(z + "/type").read().strip(): int(open(z + "/temp").read()) / 1000
-                        for z in glob.glob("/sys/class/thermal/thermal_zone*")}
         mem = dict(l.split(":") for l in open("/proc/meminfo").read().splitlines())
         h["mem_available_gb"] = round(int(mem["MemAvailable"].split()[0]) / 1048576, 1)
         h["swap_free_gb"] = round(int(mem["SwapFree"].split()[0]) / 1048576, 1)
-    except OSError:
+    except (OSError, KeyError, ValueError):
         pass
     return h
 
