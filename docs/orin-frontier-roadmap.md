@@ -22,6 +22,19 @@ Bandwidth ceiling: the Orin has about 205 GB/s. A 3B-active MoE at Q4 reads roug
 well above 100 tok/s. At 30 tok/s llama.cpp reaches roughly a quarter of that, which is why a better engine or speculation is worth the effort.
 This is an estimate from model size, not a measurement.
 
+## Measured on 17 Dec 2026 (same harness, same 4 prompts, 192 tokens, greedy, rail watts)
+
+| Engine and model | tok/s (geomean) | Rail W | tok/s per W |
+|---|---|---|---|
+| Ollama, Qwen4 35B-A3B Q4_K_M | 34.8 | 34.1 | **1.02** |
+| ninfer MTP, Qwen3.6 35B-A3B | **45.8** | 51.3 | 0.89 |
+| SoloSpec chain, Nemotron 3.5 Lightning 30B-A3B (FP4 Marlin fallback, eager) | 18.4 | 23.9 | 0.77 |
+| Same Nemotron model without speculation | 10.1 | 16.7 | 0.60 |
+
+- SoloSpec does work on the Orin: 1.82x over its own baseline. It is still slower and less efficient than Ollama on Qwen4, because Orin has no NVFP4 and the fallback path is slow. Not worth deploying now.
+- ninfer is 31% faster than Ollama but uses 50% more power, so Ollama is better per watt. Models differ (Qwen3.6 vs Qwen4), so quality is not compared. Use ninfer when latency matters, Ollama when the node is busy or hot.
+- ninfer serves `/v1/chat/completions` only. The harness gained `--backend chat` for it.
+
 ## Roadmap
 
 ### P0, this week (low risk, high value)
