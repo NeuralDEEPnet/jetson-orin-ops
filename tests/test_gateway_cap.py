@@ -47,6 +47,7 @@ class CapTests(unittest.TestCase):
         open(self.keyfile, "w").write("GEMINI_API_KEY=test-secret-key\n")
         self.heavy = os.path.join(self.tmp, "heavy_job")
         gw.HEAVY_FILE = self.heavy
+        gw.STUDIO_LOCK = os.path.join(self.tmp, "no-such-lock")  # isolate from a real design job on the host
         self.conf = os.path.join(self.tmp, "gw.json")
         self.cap = 1.0
         self.reload()
