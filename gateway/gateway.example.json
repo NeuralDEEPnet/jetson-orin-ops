@@ -1,0 +1,36 @@
+{
+  "listen": "127.0.0.1:8800",
+  "keys": {
+    "sk-ndn-REPLACE-ME": {"name": "3dj", "rpm": 60},
+    "sk-ndn-REPLACE-ME-TOO": {"name": "private-tool", "rpm": 30, "allow_cloud": false}
+  },
+  "routes": {
+    "qwen4:35b-a3b-q4_K_M": "http://127.0.0.1:11434",
+    "gemma4:12b": "http://127.0.0.1:11434",
+    "medgemma2:e4b": "http://127.0.0.1:11434"
+  },
+  "max_concurrent": {"http://127.0.0.1:11434": 1},
+  "queue_wait_s": 30,
+
+  "cloud_enabled": true,
+  "cloud": {
+    "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "key_file": "~/.config/ndn/gemini.env",
+    "key_name": "GEMINI_API_KEY",
+    "monthly_cap_usd": 200,
+    "alert_pct": 80,
+    "alert_webhook_url": null,
+    "safety_factor": 1.25,
+    "default_max_tokens": 2048,
+    "max_output_tokens": 4096,
+    "reasoning_effort": "none",
+    "thinking_allowance_tokens": 0,
+    "models": {
+      "qwen4:35b-a3b-q4_K_M": "gemini-2.5-flash",
+      "gemma4:12b": "gemini-2.5-flash"
+    },
+    "prices_usd_per_mtok": {
+      "gemini-2.5-flash": {"in": 0.30, "out": 2.50}
+    }
+  }
+}
