@@ -49,7 +49,7 @@ So SoloSpec works here and gives about 1.8x on its own model, far from the claim
 - **Tree mode (the 3x headline) is Blackwell only.** SoloSpec raises "tree verification requires a GPU with compute capability 10.x or 12.x". Only linear chain drafting runs on Ampere.
 - **No CUDA graphs:** the draft block needs full CUDA graphs, which the FlashInfer attention backend does not provide here, so everything runs eager (slow kernel launches).
 - **No fused SoloSpec kernels** (fused Mamba and MoE kernels need SM100/SM120), and NVFP4 runs through the Marlin weight-only fallback.
-- Models and image files stay in `~/ndn-solospec` on the Orin (about 47 GB, safe to delete). Ollama and ComfyUI were paused for the runs and restored afterwards.
+- The test files (about 50 GB: unpacked image, weights, adapter) were deleted from the Orin on 22 Dec; the recipe above rebuilds them in about 30 minutes. Ollama and ComfyUI were paused for the runs and restored afterwards.
 
 **Decision:** not worth adopting now. Revisit if upstream adds CUDA-graph support for the FlashInfer backend on Ampere or a non-Blackwell tree path. The cheaper lever today is the existing ninfer MTP engine (about 45 tok/s on a 35B-A3B model).
 
