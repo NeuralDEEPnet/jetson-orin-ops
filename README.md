@@ -1,7 +1,7 @@
 # jetson-orin-ops
 
 Small, battle-tested scripts for running an NVIDIA Jetson AGX Orin as an always-on AI box on a **small power supply** —
-built for a 64 GB AGX Orin running local LLMs, ComfyUI and 3D/design jobs on a 65 W USB-C charger.
+built for a 64 GB AGX Orin running local LLMs, ComfyUI and 3D/design jobs. The scripts were written for a 65 W USB-C charger; the NDN node now runs on a 100 W PD supply (see "Current NDN settings" below).
 
 | Folder | What it does |
 |---|---|
@@ -26,6 +26,14 @@ cat ~/.local/state/ndn-power-guard.json         # live watts, peak, current GPU 
 
 Firewall: `sudo bash firewall/install_firewall.sh` (then open a new SSH session, check it works, and type `yes` in the first one).
 Backup from Git Bash / Linux: `JETSON_HOST=user@jetson.local bash backup/jetson-backup.sh`.
+
+## Current NDN settings (Dec 2026)
+
+100 W USB-C PD supply, MAXN, GPU ceiling 1301 MHz (dynamic 306-1300 MHz), guard limit 88 W on the rails
+(`~/.config/ndn/power_limit_w`). A 10 minute soak (fp16 matmul plus 11 CPU cores) peaked at 77 W on the rails, Tj 75 C.
+The 60 W / 1122 MHz defaults below are the safe values for a 65 W charger. Memory safety (zram, earlyoom, Ollama flash
+attention and q8 KV cache): `sudo bash setup/orin-memory-safety.sh`. Read-only health snapshot: `bin/orin-audit.sh`.
+Plan and measurements: `docs/orin-frontier-roadmap.md`.
 
 ## Why
 
