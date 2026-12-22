@@ -29,9 +29,9 @@
 5. Also on the watch list: INT4 requant plus adapter finetune (needs a GPU box, not the Orin).
 
 ## Spike result (17 Dec 2026): it runs on the Orin, 1.8x measured, but not a win over what we run today
-**Measured on the Orin** (Nemotron-3.5-Lightning-30B-A3B NVFP4 via vLLM, batch 1, 192 tokens, temperature 0, `bench/llm_decode_bench.py`):
+**Measured on the Orin** (numbers are end-to-end tok/s including prefill of short prompts, taken with the first version of the script; the script now also reports first-token-to-last decode tok/s and excludes warm-up from the power average) (Nemotron-3.5-Lightning-30B-A3B NVFP4 via vLLM, batch 1, 192 tokens, temperature 0, `bench/llm_decode_bench.py`):
 
-| Setup | tok/s (geomean) | avg rail W | note |
+| Setup | end-to-end tok/s (geomean) | avg rail W | note |
 |---|---|---|---|
 | Same engine, no speculation (eager, FP4 Marlin) | 10.1 | 16.7 | control |
 | SoloSpec chain (linear) mode, 7 draft tokens | 18.4 (15.0 to 26.1 by prompt) | 23.9 | 1.8x vs control; about 2.5 of 7 draft tokens accepted per round |
@@ -59,7 +59,7 @@ So SoloSpec works here and gives about 1.8x on its own model, far from the claim
 python3 bench/llm_decode_bench.py --url http://127.0.0.1:30000 --backend sglang --label solospec-fp4 --out results.jsonl
 python3 bench/llm_decode_bench.py --url http://127.0.0.1:8080 --backend openai --label baseline-qwen4 --out results.jsonl
 ```
-It reports median tok/s per prompt, the geomean, average INA3221 rail watts and tok/s per watt. Syntax-checked here; not yet run against a live server.
+It reports median end-to-end tok/s and (openai backend, streamed) decode tok/s per prompt, the geomeans, average INA3221 rail watts over the measured runs and tok/s per watt. Syntax-checked here; not yet run against a live server.
 
 ## Sources
 - https://huggingface.co/nvidia/Qwen3.8-27B-SoloSpec
