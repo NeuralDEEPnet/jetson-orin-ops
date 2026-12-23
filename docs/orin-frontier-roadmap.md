@@ -32,9 +32,24 @@ This is an estimate from model size, not a measurement.
 | Same Nemotron model without speculation | 10.1 | 16.7 | 0.60 |
 
 - SoloSpec does work on the Orin: 1.82x over its own baseline. It is still slower and less efficient than Ollama on Qwen4, because Orin has no NVFP4 and the fallback path is slow. Not worth deploying now.
-- ninfer is 31% faster than Ollama but uses 50% more power, so Ollama is better per watt. Models differ (Qwen3.6 vs Qwen4), so quality is not compared. Use ninfer when latency matters, Ollama when the node is busy or hot.
+- (Superseded on 23 Dec: the Ollama power figure was wrong, see the next section.) Models differ (Qwen3.6 vs Qwen4), so quality is not compared. Use ninfer when latency matters, Ollama when the node is busy or hot.
 - After the memory script (zram 16 GB, earlyoom) and the Ollama flash-attention + q8 KV settings were applied on 17 Dec: Qwen4 decodes at 32.5 tok/s, about 7% below the 34.8 before, with half the KV memory. The power reading in that run (16.5 W) disagrees with the 34 W earlier, so treat tok/s per watt from it as unreliable until re-measured.
 - ninfer serves `/v1/chat/completions` only. The harness gained `--backend chat` for it.
+
+## Re-measured on a quiet board, 23 Dec 2026 (supersedes the power numbers above)
+
+Idle rails 7.3 W, load 0.2, GPU idle. Two repeat runs each, same prompts, 192 tokens, greedy.
+
+| Engine and model | tok/s | Rail W | tok/s per W |
+|---|---|---|---|
+| Ollama, Qwen4 35B-A3B Q4_K_M (flash attention, q8 KV) | 35.7 / 36.0 | 46.4 / 48.2 | 0.77 / 0.75 |
+| ninfer MTP, Qwen3.6 35B-A3B | 47.0 / 47.1 | 51.7 / 52.1 | 0.91 / 0.90 |
+
+- The 17 Dec Ollama power numbers (34 W, 16.5 W) were wrong. They were taken while other work shared the board. Ignore them. The runs repeat within 1% now.
+- On speed and power, ninfer wins: +31% tok/s and +20% tok/s per watt.
+- **On quality and reliability, ninfer does not win.** Same 8 prompts on both. ninfer produced degenerate output (`!!!!!!!!...`) on a 72-token summarisation prompt, reproducibly at temperature 0 and 3 times in a row, while a shorter summarisation prompt worked. MTP acceptance collapses and decode drops to 14 tok/s on that prompt. Qwen4 on Ollama answered all 8 sensibly, with the better German and the more specific memory tips. ninfer gave the cleaner raw JSON; Qwen4 wrapped it in a code fence despite "ONLY JSON". Both missed "exactly five words".
+- Decision: Ollama with Qwen4 stays the default and the only lane behind the gateway. ninfer stays an experiment until the degenerate-output bug is understood. A fast lane would need a guard that drops to the Ollama lane when output is repetitive or MTP acceptance falls under about 50%.
+- Repro: `~/ndn-bench/repro_ninfer.sh` on the Orin; the prompt is the `sum` entry in `~/ndn-bench/qa.py`.
 
 ## Roadmap
 
