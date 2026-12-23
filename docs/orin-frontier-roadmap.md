@@ -51,6 +51,20 @@ Idle rails 7.3 W, load 0.2, GPU idle. Two repeat runs each, same prompts, 192 to
 - Decision: Ollama with Qwen4 stays the default and the only lane behind the gateway. ninfer stays an experiment until the degenerate-output bug is understood. A fast lane would need a guard that drops to the Ollama lane when output is repetitive or MTP acceptance falls under about 50%.
 - Repro: `~/ndn-bench/repro_ninfer.sh` on the Orin; the prompt is the `sum` entry in `~/ndn-bench/qa.py`.
 
+## Concurrent requests, 23 Dec 2026
+
+llama.cpp `llama-server -np 4` on the same Qwen4 Q4_K_M file, flash attention, q8 KV, 160-token replies, different prompts at once, two repeats each, board quiet.
+
+| Parallel requests | Aggregate tok/s | Per request tok/s | Rail W | tok/s per W |
+|---|---|---|---|---|
+| 1 | 33.5 / 34.7 | 34 | 38-39 | 0.89 |
+| 2 | 43.7 / 46.3 | 25-31 | 41 | 1.06 / 1.12 |
+| 4 | 51.3 / 52.7 | 15-20 | 39-40 | 1.29 / 1.34 |
+
+- Decode is memory-bandwidth bound, so extra requests ride along almost free: 4 at once gives +53% total throughput and +50% tok/s per watt, at about half the speed per user.
+- Ollama on the Orin runs one request at a time today (`-np 1`), so every extra caller waits in the gateway queue. `OLLAMA_NUM_PARALLEL=2` would capture most of the gain (+35%) while keeping each user near 28 tok/s. Ollama multiplies the context window by the number of slots, so set `OLLAMA_CONTEXT_LENGTH` to 16384 with it (32k total per slot would double the KV cache). Needs root and an Ollama restart **[Tom]**; the gateway's `max_concurrent` for the Ollama upstream would go from 1 to 2 at the same time.
+- Queue wait: with two slots a typical reply takes 5-6 s and four callers fit in about 11 s, so a 15 s wait is enough to drain a normal burst locally.
+
 ## Roadmap
 
 ### P0, this week (low risk, high value)
