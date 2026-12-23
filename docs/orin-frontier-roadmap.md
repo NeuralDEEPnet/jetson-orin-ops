@@ -62,7 +62,9 @@ llama.cpp `llama-server -np 4` on the same Qwen4 Q4_K_M file, flash attention, q
 | 4 | 51.3 / 52.7 | 15-20 | 39-40 | 1.29 / 1.34 |
 
 - Decode is memory-bandwidth bound, so extra requests ride along almost free: 4 at once gives +53% total throughput and +50% tok/s per watt, at about half the speed per user.
-- Ollama on the Orin runs one request at a time today (`-np 1`), so every extra caller waits in the gateway queue. `OLLAMA_NUM_PARALLEL=2` would capture most of the gain (+35%) while keeping each user near 28 tok/s. Ollama multiplies the context window by the number of slots, so set `OLLAMA_CONTEXT_LENGTH` to 16384 with it (32k total per slot would double the KV cache). Needs root and an Ollama restart **[Tom]**; the gateway's `max_concurrent` for the Ollama upstream would go from 1 to 2 at the same time.
+- Before the change below, Ollama on the Orin ran one request at a time (`-np 1`), so every extra caller waited in the gateway queue. `OLLAMA_NUM_PARALLEL=2` was expected to capture most of the gain (+35%) while keeping each user near 28 tok/s. Ollama allocates the context once per slot, so the KV cache doubles.
+- **Applied 23 Dec** with `setup/ollama-parallel.sh`: Ollama runs `-np 2 -c 65536`, the gateway allows 2. Two simultaneous requests overlap and total 46-48 tok/s once warm (24-25 each), through the gateway and direct. The first pairs after the restart were slower (31 and 38 tok/s). Single requests measured 27-36 tok/s depending on the prompt.
+- The first version of the script also tried to cut context to 16384. That had no effect, because `ndn.conf` sorts after `20-ndn-parallel.conf` and wins. Each request keeps 32768, and about 20 GB of memory was still available, so the script no longer touches context.
 - Queue wait: with two slots a typical reply takes 5-6 s and four callers fit in about 11 s, so a 15 s wait is enough to drain a normal burst locally.
 
 ## Roadmap

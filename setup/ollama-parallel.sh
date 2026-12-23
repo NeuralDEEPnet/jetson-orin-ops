@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Let Ollama serve 2 requests at once (about +35% total tok/s on the Orin, see docs/orin-frontier-roadmap.md) and
-# tell the NDN gateway to send 2 at a time. Context per request becomes 16384 (Ollama multiplies it by the slot
-# count, so total KV memory stays what it is today at 32768 x 1).
+# tell the NDN gateway to send 2 at a time. Context per request is not changed (OLLAMA_CONTEXT_LENGTH in ndn.conf);
+# Ollama allocates it once per slot, so the KV cache doubles.
 # Run as root:  sudo bash setup/ollama-parallel.sh        (restarts Ollama: the loaded model reloads, ~1 minute)
 # Undo:         sudo bash setup/ollama-parallel.sh --undo
 # Designed by Neural Deep Net.
@@ -39,7 +39,7 @@ check() {
 
 if [ "${1:-}" = "--undo" ]; then
   rm -f "$DROPIN"; systemctl daemon-reload; systemctl restart ollama
-  gw_set 1; check; echo "undone: Ollama back to 1 request at a time, 32768 context"; exit 0
+  gw_set 1; check; echo "undone: Ollama back to 1 request at a time"; exit 0
 fi
 
 [ -f "$GW" ] && [ ! -f "$BAK" ] && cp -p "$GW" "$BAK"
@@ -47,11 +47,10 @@ mkdir -p "$(dirname "$DROPIN")"
 cat > "$DROPIN" <<'CONF'
 [Service]
 Environment="OLLAMA_NUM_PARALLEL=2"
-Environment="OLLAMA_CONTEXT_LENGTH=16384"
 CONF
 systemctl daemon-reload
 systemctl restart ollama
 sleep 2
 gw_set 2
 check
-echo "done. Per-request context is now 16384; callers needing more must pass num_ctx (then only one slot fits)."
+echo "done: 2 requests at a time, context per request unchanged"
