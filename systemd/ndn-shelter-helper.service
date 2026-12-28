@@ -1,0 +1,13 @@
+[Unit]
+Description=Shelter helper: picks a resident for a visitor's request (127.0.0.1:8810)
+After=ndn-helper-ollama.service
+Wants=ndn-helper-ollama.service
+
+[Service]
+EnvironmentFile=%h/.config/ndn/shelter-helper.env
+ExecStart=/usr/bin/python3 %h/ndn-helper/shelter_helper.py
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
