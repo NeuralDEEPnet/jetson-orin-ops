@@ -53,7 +53,7 @@ def main():
     ap.add_argument("--url", default="http://127.0.0.1:11501")
     ap.add_argument("--model", default="qwen3.5:4b-q4_K_M")
     ap.add_argument("--per-label", type=int, default=1000)
-    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--minutes", type=float, default=100)
     ap.add_argument("--out", default="gen2.jsonl")
     a = ap.parse_args()
