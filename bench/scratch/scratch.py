@@ -254,7 +254,12 @@ def main():
     ap.add_argument("--out", default="results.json")
     ap.add_argument("--models", default="ngram,xs,s,m,m-pre,e5-frozen,e5-tuned")
     ap.add_argument("--seeds", type=int, default=3)
+    ap.add_argument("--data", help="comma list of data sizes to run (default: all of them)")
+    ap.add_argument("--cap-gb", type=float, default=4.0, help="GPU memory cap: the live model shares this memory")
     a = ap.parse_args()
+    if DEV == "cuda":
+        total = torch.cuda.get_device_properties(0).total_memory
+        torch.cuda.set_per_process_memory_fraction(min(1.0, a.cap_gb * 1024**3 / total))
 
     base = read_rows([a.base])
     every = read_rows([a.base, a.extra])
@@ -271,9 +276,11 @@ def main():
     public = massive_texts() if "m-pre" in a.models else []
     results = []
     for dname, rows in data.items():
+        if a.data and dname not in a.data.split(","):
+            continue
         tok = bpe([r["q"] for r in rows] + public[::4])
         for name in a.models.split(","):
-            for seed in range(1 if name in ("ngram", "e5-frozen") else a.seeds):
+            for seed in range(1 if name in ("ngram", "e5-frozen", "m-pre") else a.seeds):
                 torch.manual_seed(seed)
                 steps = max(1200, len(rows) * 8 // 64)
                 t0 = time.time()
@@ -283,7 +290,7 @@ def main():
                     model = fit(Tiny(tok, name).to(DEV), rows, steps, 1e-3, 64, seed)
                 elif name == "m-pre":
                     model = Tiny(tok, "m").to(DEV)
-                    pretrain(model, public + [r["q"] for r in rows], 4000, seed)
+                    pretrain(model, public + [r["q"] for r in rows], 2000, seed, batch=128)
                     model = fit(model, rows, steps, 3e-4, 64, seed)
                 elif name == "e5-frozen":
                     model = fit(E5(False).to(DEV), rows, steps, 1e-2, 64, seed, augment=False)
