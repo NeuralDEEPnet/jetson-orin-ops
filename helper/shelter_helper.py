@@ -57,7 +57,8 @@ def public_key():
                 return None
             _key_tried = time.time()
             try:
-                with urllib.request.urlopen(KEY_URL, timeout=5) as r:
+                ua = {"User-Agent": "shelter-helper/1"}  # the default Python agent is refused at the edge
+                with urllib.request.urlopen(urllib.request.Request(KEY_URL, headers=ua), timeout=5) as r:
                     raw = json.loads(r.read(4096))["publicKey"]
                 Ed25519PublicKey.from_public_bytes(base64.b64decode(raw))  # reject junk before pinning
                 os.makedirs(os.path.dirname(KEY_FILE), exist_ok=True)
