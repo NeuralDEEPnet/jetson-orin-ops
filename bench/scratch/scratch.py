@@ -299,7 +299,14 @@ def main():
                 res = {"data": dname, "rows": len(rows), "model": name, "seed": seed, "train_s": time.time() - t0,
                        "params": sum(p.numel() for p in model.parameters()), **score(model, dev)}
                 if seed == 0:
-                    res["cpu_ms"] = cpu_ms(model)
+                    try:
+                        res["cpu_ms"] = cpu_ms(model)
+                    except (RuntimeError, NotImplementedError) as e:
+                        # Some loaded encoders bind CUDA-only kernels and cannot move to CPU.
+                        print("no cpu timing:", type(e).__name__)
+                        for t in MASK:
+                            MASK[t] = MASK[t].to(DEV)
+                        model.to(DEV)
                     if dname == "all":
                         os.makedirs("out", exist_ok=True)
                         state = {k: v.cpu() for k, v in model.state_dict().items()}
