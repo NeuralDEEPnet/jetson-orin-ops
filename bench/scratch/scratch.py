@@ -197,7 +197,7 @@ def score(model, dev):
         res[task + "_wrong"] = [[q, w, g] for g, (q, w) in zip(got, cases) if g != w]
     hits = sum(p == r["label"] for t in HEADS for rows in [[r for r in dev if r["task"] == t]]
                for p, r in zip(predict(model, t, [r["q"] for r in rows]), rows))
-    res["dev_acc"] = hits / len(dev)
+    res["dev_acc"] = hits / max(len(dev), 1)
     return res
 
 
