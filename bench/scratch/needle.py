@@ -13,6 +13,10 @@ import tasks, tasks_hard
 SPECS = [t["function"] for t in tasks.TOOLS]
 
 
+def key(name):
+    return name.replace("_", "").lower()
+
+
 def data(src):
     n = 0
     with open("needle_train.jsonl", "w") as f:
@@ -76,8 +80,10 @@ def evaluate(a):
                     calls = [{"name": "unparsable"}]
             first = calls[0] if calls and isinstance(calls[0], dict) else {}
             got, given = first.get("name"), first.get("arguments") or {}
+            # Needle writes parameter names in snake_case (min_wall_mm for minWallMm).
+            given = {key(k): v for k, v in given.items()}
             names += got == tool
-            good = got == tool and all(same(given.get(k), v) for k, v in args.items())
+            good = got == tool and all(same(given.get(key(k)), v) for k, v in args.items())
             ok += good
             if not good:
                 wrong.append([q, tool, got, given])
