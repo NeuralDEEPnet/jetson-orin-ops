@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 HOME = os.path.expanduser("~")
 PORT = int(os.environ.get("HELPER_PORT", "8810"))
-OLLAMA = os.environ.get("HELPER_OLLAMA", "http://127.0.0.1:11501")
+OLLAMA = os.environ.get("HELPER_OLLAMA", "http://127.0.0.1:11503")
 MODEL = os.environ.get("HELPER_MODEL", "gemma4:e2b-it-qat")
 KEY_URL = os.environ.get("HELPER_KEY_URL", "")
 KEY_FILE = os.environ.get("HELPER_KEY_FILE", HOME + "/.config/ndn/shelter-helper.pub")
