@@ -7,11 +7,15 @@ Tested on the Orin (AGX Orin 64GB, MAXN), 28 Dec 2026. Code in [bench/tiny](../b
 Worth doing, for the small jobs around an agent, not as the agent itself.
 Three jobs were measured, all taken from the agent-shelter repo and live catalog:
 
-| Job | What it replaces | Cases |
+| Job | What it is modelled on | Cases |
 |---|---|---|
-| route | Concierge picking a resident (16 choices, including "none") | 24 + 22 |
+| route | Concierge recommending a resident (16 choices, including "none") | 24 + 22 |
 | tool | Picking a hosted tool and filling arguments, or calling none | 20 + 14 |
 | kind | `classify.ts` job-kind fallback in `packages/model-router` | 24 + 18 |
+
+None of these is a drop-in replacement today. Shelter has no automatic routing
+(Concierge recommends in free text), and it does not call the `classify.ts`
+fallback, so wiring the helper in would add a feature.
 
 The second number of each pair is a harder set (typos, other languages, look-alikes).
 
@@ -58,8 +62,8 @@ Recommendation: start with untrained Gemma 4 E2B as the helper. Move to the tune
 ## How it would plug in
 
 1. A `shelter-helper` model behind the existing gateway, loaded next to Qwen4.
-2. Concierge: constrained JSON (enum of live resident slugs) picks the resident;
-   "none" or an invalid pick falls through to today's cloud path.
+2. A new free suggestion box: constrained JSON (enum of live resident slugs)
+   picks the resident; "none" or a failure shows the normal resident list.
 3. Hosted tool residents: the tiny model fills arguments, the tool validates them;
    a failed validation escalates to Qwen4, then cloud.
 4. Surrendered agents (`kind: agent`) keep their prompt and tools. The helper only
